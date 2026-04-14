@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Word Tracker</title>
+  <meta name="description" content="反白英文單字，自動記錄到記憶庫並統計次數">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Word Tracker">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #ffffff;
+      --bg2: #f5f5f3;
+      --bg3: #eeede9;
+      --text: #1a1a1a;
+      --text2: #6b6b6b;
+      --text3: #a0a0a0;
+      --border: rgba(0,0,0,0.1);
+      --border2: rgba(0,0,0,0.2);
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --radius: 10px;
+      --radius-lg: 14px;
+      --hl-bg: #fef08a;
+      --hl-text: #713f12;
+      --badge: #E24B4A;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1c1c1e;
+        --bg2: #2c2c2e;
+        --bg3: #3a3a3c;
+        --text: #f2f2f7;
+        --text2: #aeaeb2;
+        --text3: #636366;
+        --border: rgba(255,255,255,0.1);
+        --border2: rgba(255,255,255,0.2);
+        --danger: #ff6b6b;
+        --danger-bg: #3d1515;
+        --hl-bg: #854d0e;
+        --hl-text: #fef9c3;
+      }
+    }
+
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+    #app { max-width: 780px; margin: 0 auto; padding: 0 0 2rem; }
+
+    /* Header */
+    #header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 1rem 1.25rem 0.75rem;
+      border-bottom: 0.5px solid var(--border);
+      background: var(--bg);
+      position: sticky; top: 0; z-index: 10;
+    }
+    #header h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.3px; }
+    #header .subtitle { font-size: 12px; color: var(--text3); margin-top: 1px; }
+    #install-btn {
+      font-size: 12px; padding: 5px 12px;
+      background: var(--text); color: var(--bg);
+      border: none; border-radius: 20px; cursor: pointer;
+      display: none;
+    }
+
+    /* Main sections */
+    .section { padding: 0.9rem 1.25rem; border-bottom: 0.5px solid var(--border); }
+
+    /* Upload zone */
+    #drop-zone {
+      border: 1.5px dashed var(--border2);
+      border-radius: var(--radius-lg);
+      padding: 1.25rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: background 0.15s;
+      background: transparent;
+    }
+    #drop-zone.drag-over { background: var(--bg2); }
+    #drop-zone svg { opacity: 0.3; margin-bottom: 6px; }
+    #drop-zone p { font-size: 13px; color: var(--text2); }
+    #drop-zone .ft-row { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
+    .ft-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--bg2); border: 0.5px solid var(--border); color: var(--text2); }
+
+    /* Toolbar */
+    #toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    #toolbar button, .action-btn {
+      font-size: 13px; padding: 6px 14px;
+      background: transparent;
+      border: 0.5px solid var(--border2);
+      border-radius: 20px;
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    #toolbar button:hover, .action-btn:hover { background: var(--bg2); }
+    #word-count { margin-left: auto; font-size: 12px; color: var(--text3); }
+
+    /* Paste panel */
+    #paste-panel { display: none; margin-top: 0.75rem; }
+    #paste-panel textarea {
+      width: 100%; min-height: 90px; max-height: 180px;
+      resize: vertical; font-size: 14px; line-height: 1.6;
+      border: 0.5px solid var(--border2); border-radius: var(--radius);
+      padding: 0.6rem 0.75rem;
+      font-family: inherit; color: var(--text); background: var(--bg);
+    }
+    #paste-panel textarea:focus { outline: none; border-color: var(--text3); }
+    #paste-panel .row { display: flex; gap: 8px; margin-top: 8px; }
+
+    /* Loading */
+    #loading { display: none; padding: 0.75rem 1.25rem; font-size: 13px; color: var(--text2); align-items: center; gap: 8px; }
+    .spinner { width: 14px; height: 14px; border: 2px solid var(--border2); border-top-color: var(--text2); border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Reading area */
+    #reading-wrap { display: none; }
+    #reading-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.5rem 1.25rem;
+      background: var(--bg2);
+      border-bottom: 0.5px solid var(--border);
+    }
+    #reading-header span { font-size: 12px; font-weight: 500; color: var(--text2); }
+    #reading-area {
+      padding: 1rem 1.25rem;
+      line-height: 1.95; font-size: 15px;
+      color: var(--text);
+      user-select: text;
+    }
+    #clear-text-btn {
+      font-size: 12px; padding: 4px 10px;
+      background: transparent; border: 0.5px solid var(--danger);
+      border-radius: 20px; color: var(--danger); cursor: pointer;
+    }
+    #clear-text-btn:hover { background: var(--danger-bg); }
+
+    /* Word tokens */
+    .word-token { display: inline; border-radius: 3px; cursor: pointer; transition: background 0.1s; }
+    .word-token:hover { background: var(--bg3); }
+    .word-token.hl { background: var(--hl-bg); color: var(--hl-text); }
+    .badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      position: relative; top: -5px;
+      font-size: 9px; font-weight: 600;
+      min-width: 14px; height: 14px; padding: 0 3px;
+      border-radius: 7px; background: var(--badge); color: #fff;
+      line-height: 1; margin-left: 1px; vertical-align: super;
+    }
+
+    /* Vocab bank */
+    #vocab-section { padding: 0.9rem 1.25rem; }
+    #vocab-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; }
+    #vocab-label { font-size: 11px; font-weight: 600; color: var(--text3); letter-spacing: 0.08em; text-transform: uppercase; }
+    #vocab-actions { display: flex; gap: 6px; }
+    #vocab-actions button { font-size: 11px; padding: 3px 10px; background: transparent; border: 0.5px solid var(--border2); border-radius: 20px; color: var(--text2); cursor: pointer; }
+    #vocab-actions button:hover { background: var(--bg2); }
+    #chips { display: flex; flex-wrap: wrap; gap: 7px; min-height: 32px; align-items: center; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: var(--bg2); border: 0.5px solid var(--border);
+      border-radius: 20px; padding: 5px 11px;
+      font-size: 13px; color: var(--text);
+      cursor: pointer; transition: border-color 0.12s;
+    }
+    .chip:hover { border-color: var(--border2); }
+    .chip-count { display: inline-flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 600; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--badge); color: #fff; line-height: 1; }
+    .chip-x { font-size: 10px; color: var(--text3); opacity: 0.5; margin-left: 2px; }
+    .chip:hover .chip-x { opacity: 1; }
+    #empty-hint { font-size: 13px; color: var(--text3); font-style: italic; }
+
+    /* Export */
+    #export-row { display: flex; gap: 8px; margin-top: 0.9rem; padding-top: 0.9rem; border-top: 0.5px solid var(--border); }
+
+    /* Animations */
+    @keyframes flash { 0% { background: #fde047; } 100% { background: var(--hl-bg); } }
+    .flash { animation: flash 0.3s ease; }
+    @keyframes pop { 0%,100% { transform: scale(1); } 50% { transform: scale(1.14); } }
+    .pop { animation: pop 0.25s ease; }
+
+    /* File input hidden */
+    #file-input { display: none; }
+
+    /* Placeholder */
+    #placeholder {
+      padding: 2.5rem 1.25rem;
+      text-align: center;
+      color: var(--text3);
+      font-size: 14px;
+      line-height: 1.7;
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <div id="header">
+    <div>
+      <h1>Word Tracker</h1>
+      <div class="subtitle">點擊單字加入記憶庫，記錄出現次數</div>
+    </div>
+    <button id="install-btn" onclick="installPWA()">安裝 App</button>
+  </div>
+
+  <div class="section">
+    <div id="drop-zone"
+      onclick="document.getElementById('file-input').click()"
+      ondragover="onDragOver(event)"
+      ondragleave="onDragLeave(event)"
+      ondrop="onDrop(event)">
+      <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="5" y="4" width="18" height="26" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M15 4V9.5A3.5 3.5 0 0018.5 13H24" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M28 24l-4-4-4 4M24 20v10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <p>點擊選擇檔案，或拖曳至此</p>
+      <div class="ft-row">
+        <span class="ft-badge">TXT</span>
+        <span class="ft-badge">PDF</span>
+        <span class="ft-badge">DOCX</span>
+        <span class="ft-badge">DOC</span>
+        <span class="ft-badge">MD</span>
+      </div>
+    </div>
+    <input type="file" id="file-input" accept=".txt,.md,.pdf,.doc,.docx" onchange="handleFile(this.files[0])">
+  </div>
+
+  <div class="section">
+    <div id="toolbar">
+      <button onclick="togglePaste()">貼入文本</button>
+      <button onclick="loadSample()">載入範例</button>
+      <span id="word-count"></span>
+    </div>
+    <div id="paste-panel">
+      <textarea id="paste-input" placeholder="在此貼入任意英文文章、段落或句子..."></textarea>
+      <div class="row">
+        <button class="action-btn" onclick="loadFromPaste()">載入文本</button>
+        <button class="action-btn" onclick="document.getElementById('paste-input').value=''">清空</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loading">
+    <span class="spinner"></span>
+    <span id="loading-msg">讀取中...</span>
+  </div>
+
+  <div id="placeholder">
+    <svg width="48" height="48" viewBox="0 0 48 48" fill="none" style="margin:0 auto 12px;display:block;opacity:0.2">
+      <rect x="8" y="6" width="26" height="34" rx="3" stroke="currentColor" stroke-width="2"/>
+      <path d="M22 6v7a5 5 0 005 5h7" stroke="currentColor" stroke-width="2"/>
+      <path d="M14 22h14M14 28h10M14 34h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+    上傳檔案或貼入文本<br>開始追蹤英文單字
+  </div>
+
+  <div id="reading-wrap">
+    <div id="reading-header">
+      <span id="reading-title">文本區域</span>
+      <button id="clear-text-btn" onclick="clearText()">清除文本</button>
+    </div>
+    <div id="reading-area"></div>
+  </div>
+
+  <div id="vocab-section">
+    <div id="vocab-header">
+      <span id="vocab-label">記憶庫 · Memory Bank</span>
+      <div id="vocab-actions">
+        <button onclick="sortChips('alpha')">A–Z</button>
+        <button onclick="sortChips('freq')">次數</button>
+        <button onclick="clearAll()">清除</button>
+      </div>
+    </div>
+    <div id="chips">
+      <span id="empty-hint">點擊文章中的英文單字加入記憶庫</span>
+    </div>
+    <div id="export-row">
+      <button class="action-btn" onclick="exportCSV()">匯出 CSV</button>
+      <button class="action-btn" onclick="copyList()">複製清單</button>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const wordMap = {};
+let sortMode = 'freq';
+let pasteVisible = false;
+let deferredPrompt = null;
+
+// PWA install prompt
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-btn').style.display = 'block';
+});
+window.addEventListener('appinstalled', () => {
+  document.getElementById('install-btn').style.display = 'none';
+});
+function installPWA() {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(() => { deferredPrompt = null; });
+}
+
+// Service worker
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js');
+}
+
+// Drag & drop
+function onDragOver(e) { e.preventDefault(); document.getElementById('drop-zone').classList.add('drag-over'); }
+function onDragLeave() { document.getElementById('drop-zone').classList.remove('drag-over'); }
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById('drop-zone').classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+}
+
+function showLoading(msg) {
+  document.getElementById('loading').style.display = 'flex';
+  document.getElementById('loading-msg').textContent = msg || '讀取中...';
+}
+function hideLoading() { document.getElementById('loading').style.display = 'none'; }
+
+async function handleFile(file) {
+  if (!file) return;
+  const name = file.name.toLowerCase();
+  showLoading(`正在讀取 ${file.name}…`);
+  document.getElementById('file-input').value = '';
+  try {
+    let text = '';
+    if (name.endsWith('.txt') || name.endsWith('.md')) {
+      text = await file.text();
+    } else if (name.endsWith('.pdf')) {
+      text = await extractPDF(file);
+    } else if (name.endsWith('.docx') || name.endsWith('.doc')) {
+      text = await extractDOCX(file);
+    } else {
+      hideLoading(); alert('不支援此格式'); return;
+    }
+    hideLoading();
+    tokenize(text, file.name);
+  } catch (err) {
+    hideLoading();
+    alert('讀取失敗：' + err.message);
+  }
+}
+
+async function extractPDF(file) {
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  let text = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    text += content.items.map(s => s.str).join(' ') + '\n';
+  }
+  return text;
+}
+
+async function extractDOCX(file) {
+  const buf = await file.arrayBuffer();
+  const result = await mammoth.extractRawText({ arrayBuffer: buf });
+  return result.value;
+}
+
+function togglePaste() {
+  pasteVisible = !pasteVisible;
+  document.getElementById('paste-panel').style.display = pasteVisible ? 'block' : 'none';
+}
+
+function loadFromPaste() {
+  const val = document.getElementById('paste-input').value.trim();
+  if (!val) return;
+  tokenize(val, '貼入文本');
+  document.getElementById('paste-panel').style.display = 'none';
+  pasteVisible = false;
+}
+
+function loadSample() {
+  tokenize(`The morning sun cast long golden shadows across the quiet village. A gentle breeze rustled the leaves of the ancient oak trees lining the cobblestone path. Eleanor, a curious young botanist, carried her leather journal and carefully observed every plant she encountered. She discovered a rare specimen of wild lavender growing between two moss-covered stones. Its fragrant purple blossoms swayed gracefully in the wind. Eleanor pressed a small sprig into her notebook, documenting its delicate structure with meticulous detail. The villagers gathered nearby, fascinated by her knowledge and enthusiasm. A wise elder approached, explaining that the lavender had bloomed every summer for generations, believed to bring prosperity to those who tended it with patience and respect.`, '範例文章');
+}
+
+function tokenize(text, title) {
+  Object.keys(wordMap).forEach(k => delete wordMap[k]);
+  const el = document.getElementById('reading-area');
+  el.innerHTML = '';
+  const clean = text.replace(/\s+/g, ' ').trim();
+  const parts = clean.split(/(\b[a-zA-Z']+\b)/g);
+  let wc = 0;
+  parts.forEach(part => {
+    if (/^[a-zA-Z]/.test(part) && part.length > 0) {
+      wc++;
+      const s = document.createElement('span');
+      s.className = 'word-token';
+      s.dataset.word = part.toLowerCase();
+      s.textContent = part;
+      s.onclick = () => handleClick(s);
+      el.appendChild(s);
+    } else {
+      el.appendChild(document.createTextNode(part));
+    }
+  });
+  const uniq = new Set(clean.match(/\b[a-zA-Z]+\b/gi) || []).size;
+  document.getElementById('word-count').textContent = `${wc} 字 · ${uniq} 種`;
+  document.getElementById('reading-title').textContent = title || '文本區域';
+  document.getElementById('reading-wrap').style.display = 'block';
+  document.getElementById('placeholder').style.display = 'none';
+  renderChips();
+  // Save to localStorage
+  try { localStorage.setItem('wt_text', JSON.stringify({ text: clean, title })); } catch(e) {}
+}
+
+function clearText() {
+  Object.keys(wordMap).forEach(k => delete wordMap[k]);
+  document.getElementById('reading-area').innerHTML = '';
+  document.getElementById('reading-wrap').style.display = 'none';
+  document.getElementById('placeholder').style.display = 'block';
+  document.getElementById('word-count').textContent = '';
+  try { localStorage.removeItem('wt_text'); } catch(e) {}
+  renderChips();
+}
+
+function handleClick(span) {
+  const w = span.dataset.word;
+  wordMap[w] = (wordMap[w] || 0) + 1;
+  document.querySelectorAll(`.word-token[data-word="${CSS.escape(w)}"]`).forEach(el => {
+    el.classList.add('hl', 'flash');
+    setBadge(el, wordMap[w]);
+    setTimeout(() => el.classList.remove('flash'), 300);
+  });
+  renderChips();
+  saveVocab();
+  const chip = document.querySelector(`.chip[data-word="${CSS.escape(w)}"]`);
+  if (chip) { chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop'); }
+}
+
+function setBadge(el, n) {
+  let b = el.querySelector('.badge');
+  if (!b) { b = document.createElement('sup'); b.className = 'badge'; el.appendChild(b); }
+  b.textContent = n;
+}
+
+function renderChips() {
+  const c = document.getElementById('chips');
+  let words = Object.keys(wordMap);
+  if (sortMode === 'alpha') words.sort();
+  else words.sort((a, b) => wordMap[b] - wordMap[a]);
+  if (!words.length) {
+    c.innerHTML = '<span id="empty-hint" style="font-size:13px;color:var(--text3);font-style:italic;">點擊文章中的英文單字加入記憶庫</span>';
+    return;
+  }
+  const existing = {};
+  c.querySelectorAll('.chip').forEach(ch => existing[ch.dataset.word] = ch);
+  const newSet = new Set(words);
+  Object.keys(existing).forEach(w => { if (!newSet.has(w)) existing[w].remove(); });
+  words.forEach(w => {
+    let ch = existing[w];
+    if (!ch) { ch = document.createElement('div'); ch.className = 'chip'; ch.dataset.word = w; ch.onclick = () => removeWord(w); }
+    ch.innerHTML = `${w}<span class="chip-count">${wordMap[w]}</span><span class="chip-x">✕</span>`;
+    c.appendChild(ch);
+  });
+}
+
+function sortChips(mode) { sortMode = mode; renderChips(); }
+
+function removeWord(w) {
+  delete wordMap[w];
+  document.querySelectorAll(`.word-token[data-word="${CSS.escape(w)}"]`).forEach(el => {
+    el.classList.remove('hl');
+    const b = el.querySelector('.badge'); if (b) b.remove();
+  });
+  renderChips(); saveVocab();
+}
+
+function clearAll() {
+  Object.keys(wordMap).forEach(k => delete wordMap[k]);
+  document.querySelectorAll('.word-token').forEach(el => {
+    el.classList.remove('hl');
+    const b = el.querySelector('.badge'); if (b) b.remove();
+  });
+  renderChips(); saveVocab();
+}
+
+function saveVocab() {
+  try { localStorage.setItem('wt_vocab', JSON.stringify(wordMap)); } catch(e) {}
+}
+
+function exportCSV() {
+  const rows = [['word', 'count'], ...Object.entries(wordMap).sort((a, b) => b[1] - a[1])];
+  const csv = rows.map(r => r.join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = 'vocabulary.csv'; a.click();
+}
+
+function copyList() {
+  const text = Object.entries(wordMap).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w}\t${n}`).join('\n');
+  navigator.clipboard.writeText(text).then(() => {
+    const btns = document.querySelectorAll('#export-row .action-btn');
+    const btn = btns[1]; const orig = btn.textContent;
+    btn.textContent = '已複製！'; setTimeout(() => btn.textContent = orig, 1500);
+  });
+}
+
+// Restore from localStorage on load
+try {
+  const saved = localStorage.getItem('wt_vocab');
+  if (saved) Object.assign(wordMap, JSON.parse(saved));
+  const savedText = localStorage.getItem('wt_text');
+  if (savedText) {
+    const { text, title } = JSON.parse(savedText);
+    tokenize(text, title);
+    // Re-apply highlights
+    Object.keys(wordMap).forEach(w => {
+      document.querySelectorAll(`.word-token[data-word="${CSS.escape(w)}"]`).forEach(el => {
+        el.classList.add('hl');
+        setBadge(el, wordMap[w]);
+      });
+    });
+    renderChips();
+  }
+} catch(e) {}
+</script>
+</body>
+</html>
